@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gokuldham Math Premier League - Interactive Engine</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/contrib/auto-render.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;800&family=Comic+Neue:wght@700&display=swap" rel="stylesheet">
+    
+    <style>
+        body { font-family: 'Poppins', sans-serif; background-color: #0f172a; color: #f8fafc; }
+        .glass-panel { background: rgba(30, 41, 59, 0.7); backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.1); }
+        .character-img { width: 60px; height: 60px; object-fit: cover; border: 2px solid #3b82f6; border-radius: 50%; box-shadow: 0 0 10px rgba(59, 130, 246, 0.5); }
+        
+        .chat-bubble { position: relative; background: #1e293b; border-radius: 1rem; padding: 1rem 1.5rem; border-left: 4px solid #3b82f6; }
+        .chat-bubble::before { content: ''; position: absolute; left: -10px; top: 20px; border-width: 10px 10px 10px 0; border-style: solid; border-color: transparent #1e293b transparent transparent; }
+        
+        /* Specific borders for dynamic outcomes */
+        .bubble-success { border-left: 4px solid #10b981; }
+        .bubble-failure { border-left: 4px solid #ef4444; }
+
+        .narration-block { font-family: 'Comic Neue', cursive; font-size: 1.1rem; color: #94a3b8; text-align: center; font-style: italic; background: rgba(0,0,0,0.2); padding: 1rem; border-radius: 0.5rem; border-top: 1px dashed #475569; border-bottom: 1px dashed #475569; }
+        
+        .question-card { background: linear-gradient(145deg, #1e1b4b, #312e81); border: 2px solid #6366f1; border-radius: 1rem; box-shadow: 0 10px 25px -5px rgba(99, 102, 241, 0.4); }
+        
+        .fade-in { animation: fadeIn 0.4s ease-in-out forwards; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #3b82f6; border-radius: 4px; }
+        .hidden-view { display: none !important; }
+    </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden relative">
+
+    <div id="lobby-view" class="h-full flex flex-col overflow-y-auto w-full max-w-6xl mx-auto p-6">
+        <header class="flex flex-col md:flex-row justify-between items-center mb-10 pb-6 border-b border-slate-700">
+            <div>
+                <h1 class="text-4xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-purple-500 mb-2">
+                    🎬 TMKOC Math Engine
+                </h1>
+                <p class="text-gray-400">Upload your JSON scripts to play the episodes!</p>
+            </div>
+            <div class="mt-4 md:mt-0">
+                <input type="file" id="json-upload" accept=".json" class="hidden" onchange="handleFileUpload(event)">
+                <button onclick="document.getElementById('json-upload').click()" class="bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 text-white px-6 py-3 rounded-xl font-bold shadow-lg transform transition hover:scale-105 flex items-center gap-2">
+                    <span>➕ Upload JSON Episode</span>
+                </button>
+            </div>
+        </header>
+
+        <div id="episodes-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+        
+        <div id="empty-state" class="hidden flex-col items-center justify-center py-20 opacity-50">
+            <div class="text-6xl mb-4">📂</div>
+            <h2 class="text-2xl font-bold">No Episodes Found</h2>
+        </div>
+    </div>
+
+    <div id="player-view" class="hidden-view h-full flex flex-col relative w-full">
+        <header class="glass-panel p-4 flex justify-between items-center z-10 shadow-lg">
+            <div class="flex items-center gap-4">
+                <button onclick="exitPlayer()" class="bg-slate-700 hover:bg-slate-600 text-white px-4 py-2 rounded-lg text-sm font-semibold transition-colors">
+                    ⬅️ Back
+                </button>
+                <div>
+                    <h1 class="text-lg md:text-xl font-bold text-blue-400" id="episode-title">Title</h1>
+                    <p class="text-xs text-purple-300 font-semibold" id="episode-setting">Setting...</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-4">
+                <p class="text-xs text-gray-400 hidden md:block" id="episode-progress">Progress: 0%</p>
+                <button onclick="resetProgress()" class="bg-red-500/20 hover:bg-red-500/40 text-red-400 px-3 py-2 rounded-lg text-xs font-semibold border border-red-500/50 transition-colors">
+                    Restart
+                </button>
+            </div>
+        </header>
+
+        <main class="flex-1 overflow-y-auto p-4 md:p-6 flex flex-col items-center relative" id="main-container">
+            <div id="story-board" class="w-full max-w-3xl flex flex-col space-y-6 pb-28"></div>
+        </main>
+
+        <footer class="glass-panel p-4 absolute bottom-0 w-full flex justify-center shadow-[0_-10px_15px_-3px_rgba(0,0,0,0.5)] z-20">
+            <button id="next-btn" onclick="nextScene()" class="bg-gradient-to-r from-blue-500 to-purple-600 hover:from-blue-600 hover:to-purple-700 text-white px-8 py-3 rounded-full font-bold text-lg shadow-lg transform transition-transform hover:scale-105 w-full max-w-md">
+                Next ⏭️
+            </button>
+        </footer>
+    </div>
+
+<script>
+    let episodes = [];
+    let activeEpisodeId = null;
+    let currentIndex = 0;
+    let userAnswers = {}; // Tracks selected options per episode { sceneIndex: selectedOptionIndex }
+
+    const getAvatar = (name) => `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=random&color=fff&size=150&font-size=0.4&bold=true`;
+
+    function init() {
+        const storedEpisodes = localStorage.getItem('tmkoc_episodes');
+        if (storedEpisodes) episodes = JSON.parse(storedEpisodes);
+        renderLobby();
+    }
+
+    function renderLobby() {
+        const grid = document.getElementById('episodes-grid');
+        const emptyState = document.getElementById('empty-state');
+        grid.innerHTML = '';
+
+        if (episodes.length === 0) {
+            emptyState.classList.remove('hidden'); emptyState.classList.add('flex');
+        } else {
+            emptyState.classList.remove('flex'); emptyState.classList.add('hidden');
+            episodes.forEach(ep => {
+                const savedIndex = localStorage.getItem(`tmkoc_prog_${ep.id}`);
+                let progressPercent = savedIndex ? Math.round(((parseInt(savedIndex) + 1) / ep.content.length) * 100) : 0;
+                let progressText = progressPercent >= 100 ? "Completed 🏆" : (savedIndex ? `${progressPercent}% Completed` : "Not Started");
+
+                grid.insertAdjacentHTML('beforeend', `
+                    <div class="glass-panel p-6 rounded-2xl flex flex-col justify-between hover:border-blue-500/50 transition-all group">
+                        <div>
+                            <div class="text-xs font-bold text-blue-500 mb-1">EPISODE ${ep.episode_number || '?'}</div>
+                            <h3 class="text-lg font-bold text-white group-hover:text-blue-400 leading-tight mb-2">${ep.title}</h3>
+                            <p class="text-xs text-gray-400 mb-4">📍 ${ep.scene_setting || 'Unknown'}</p>
+                            <p class="text-sm font-semibold text-purple-400 mb-6">${progressText}</p>
+                        </div>
+                        <div class="flex gap-2">
+                            <button onclick="playEpisode('${ep.id}')" class="flex-1 bg-blue-600 hover:bg-blue-500 text-white py-2 rounded-lg font-bold">
+                                ${savedIndex && parseInt(savedIndex) > 0 && progressPercent < 100 ? 'Resume ▶️' : 'Play ▶️'}
+                            </button>
+                            <button onclick="deleteEpisode('${ep.id}')" class="bg-red-900/50 hover:bg-red-600 text-white px-3 py-2 rounded-lg font-bold">🗑️</button>
+                        </div>
+                    </div>
+                `);
+            });
+        }
+    }
+
+    function handleFileUpload(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            try {
+                const newEpisode = JSON.parse(e.target.result);
+                if (!newEpisode.title || !newEpisode.content) throw new Error("Invalid JSON Schema.");
+                newEpisode.id = 'ep_' + Date.now();
+                episodes.push(newEpisode);
+                saveEpisodes();
+                renderLobby();
+            } catch (err) { alert("Error: " + err.message); }
+            event.target.value = ''; 
+        };
+        reader.readAsText(file);
+    }
+
+    function saveEpisodes() { localStorage.setItem('tmkoc_episodes', JSON.stringify(episodes)); }
+
+    function deleteEpisode(id) {
+        if(confirm("Delete this episode?")) {
+            episodes = episodes.filter(ep => ep.id !== id);
+            localStorage.removeItem(`tmkoc_prog_${id}`);
+            localStorage.removeItem(`tmkoc_ans_${id}`);
+            saveEpisodes();
+            renderLobby();
+        }
+    }
+
+    function playEpisode(id) {
+        activeEpisodeId = id;
+        const episode = episodes.find(ep => ep.id === id);
+        
+        document.getElementById('lobby-view').classList.add('hidden-view');
+        document.getElementById('player-view').classList.remove('hidden-view');
+        document.getElementById('episode-title').innerText = `Ep ${episode.episode_number}: ${episode.title}`;
+        document.getElementById('episode-setting').innerText = `📍 ${episode.scene_setting}`;
+        document.getElementById('story-board').innerHTML = '';
+
+        const savedProgress = localStorage.getItem(`tmkoc_prog_${id}`);
+        currentIndex = savedProgress ? parseInt(savedProgress) : 0;
+        
+        // Load saved answers for branching dialogues
+        userAnswers = JSON.parse(localStorage.getItem(`tmkoc_ans_${id}`)) || {};
+
+        for(let i = 0; i <= currentIndex; i++) {
+            renderBlock(episode.content[i], i, false); 
+        }
+        
+        scrollToBottom();
+        renderMath();
+        updateButtonState(episode);
+        updateProgressUI(episode);
+    }
+
+    function exitPlayer() {
+        activeEpisodeId = null;
+        document.getElementById('player-view').classList.add('hidden-view');
+        document.getElementById('lobby-view').classList.remove('hidden-view');
+        renderLobby();
+    }
+
+    function renderMath() {
+        renderMathInElement(document.getElementById('story-board'), {
+            delimiters: [ {left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}, {left: '\\[', right: '\\]', display: true} ],
+            throwOnError : false
+        });
+    }
+
+    // Helper to generate regular dialogue HTML (reused for branching outcomes)
+    function generateDialogueHTML(block, animClass, customBubbleClass = "") {
+        if (block.type === 'narration') {
+            return `<div class="narration-block ${animClass} my-4">${block.text}</div>`;
+        } else if (block.type === 'dialogue') {
+            return `
+                <div class="flex items-start space-x-3 md:space-x-4 ${animClass} my-4">
+                    <img src="${getAvatar(block.character)}" class="character-img flex-shrink-0 mt-2">
+                    <div class="flex-1">
+                        <h3 class="font-bold text-blue-400 mb-1 ml-1">${block.character}</h3>
+                        <div class="chat-bubble ${customBubbleClass} shadow-lg text-md md:text-lg leading-relaxed text-gray-200">
+                            ${block.text}
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+        return '';
+    }
+
+    function renderBlock(block, index, animate = true) {
+        if(!block) return;
+        const storyBoard = document.getElementById('story-board');
+        const animClass = animate ? 'fade-in' : '';
+
+        if (block.type === 'narration' || block.type === 'dialogue') {
+            storyBoard.insertAdjacentHTML('beforeend', generateDialogueHTML(block, animClass));
+        } 
+        else if (block.type === 'question') {
+            let optionsHTML = '';
+            if (block.options && block.options.length > 0) {
+                optionsHTML = `<div class="grid grid-cols-1 md:grid-cols-2 gap-3 mt-6" id="options-${index}">`;
+                block.options.forEach((opt, i) => {
+                    optionsHTML += `<button onclick="checkAnswer(${index}, ${i})" class="bg-indigo-900/40 hover:bg-indigo-600 text-white font-semibold py-3 px-4 rounded-xl border border-indigo-500/50 transition-all text-left">
+                        <span class="mr-2 font-bold text-indigo-300">${String.fromCharCode(65 + i)}.</span> ${opt}
+                    </button>`;
+                });
+                optionsHTML += `</div>`;
+            }
+
+            let html = `
+                <div class="question-card p-5 md:p-8 my-6 ${animClass}" id="quiz-container-${index}">
+                    <div class="flex items-center gap-4 mb-4 border-b border-indigo-500/30 pb-4">
+                        <img src="${getAvatar(block.character)}" class="w-12 h-12 rounded-full border-2 border-indigo-400">
+                        <div>
+                            <span class="text-xs font-bold text-indigo-300 uppercase tracking-wider">${block.character} asks:</span>
+                            <h2 class="text-xl md:text-2xl font-extrabold text-white">${block.title}</h2>
+                        </div>
+                    </div>
+                    <div class="text-lg text-gray-100 leading-relaxed font-medium">
+                        ${block.text}
+                    </div>
+                    ${optionsHTML}
+
+                    <div id="dynamic-outcome-${index}" class="mt-6"></div>
+
+                    <div id="explanation-${index}" class="hidden mt-4 bg-slate-800 rounded-xl overflow-hidden border border-green-500/30">
+                        <div class="bg-green-600/20 px-4 py-2 border-b border-green-500/30">
+                            <h4 class="text-green-400 font-bold">💡 Solution & Explanation</h4>
+                        </div>
+                        <div class="p-4 text-gray-300 text-md leading-relaxed">${block.explanation || ''}</div>
+                        ${block.inspiration ? `<div class="bg-slate-900 p-3 text-xs text-gray-400 border-t border-slate-700"><strong>📚 Original JEE Sources:</strong><br>${block.inspiration}</div>` : ''}
+                    </div>
+                </div>
+            `;
+            
+            storyBoard.insertAdjacentHTML('beforeend', html);
+
+            // Handle Past/Completed Questions logic
+            if (userAnswers[index] !== undefined) {
+                // If the user already answered this in the past, render their outcome
+                resolveQuestionUI(index, userAnswers[index], false);
+            } else if (index === currentIndex && block.options) {
+                // Lock the next button if it's the active question
+                const nextBtn = document.getElementById('next-btn');
+                nextBtn.disabled = true;
+                nextBtn.classList.add('opacity-50', 'cursor-not-allowed');
+                nextBtn.innerText = "Attempt the question to proceed! ✍️";
+            }
+        }
+        renderMath();
+    }
+
+    function checkAnswer(sceneIndex, selectedOption) {
+        // Save the answer
+        userAnswers[sceneIndex] = selectedOption;
+        localStorage.setItem(`tmkoc_ans_${activeEpisodeId}`, JSON.stringify(userAnswers));
+        
+        resolveQuestionUI(sceneIndex, selectedOption, true);
+
+        // Unlock Next Button
+        if(sceneIndex === currentIndex) {
+            const nextBtn = document.getElementById('next-btn');
+            nextBtn.disabled = false;
+            nextBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+            nextBtn.innerText = "Next ⏭️";
+        }
+        scrollToBottom();
+    }
+
+    function resolveQuestionUI(sceneIndex, selectedOption, animateOutcomes) {
+        const episode = episodes.find(ep => ep.id === activeEpisodeId);
+        const block = episode.content[sceneIndex];
+        const buttons = document.querySelectorAll(`#options-${sceneIndex} button`);
+        const explanationBox = document.getElementById(`explanation-${sceneIndex}`);
+        const outcomeContainer = document.getElementById(`dynamic-outcome-${sceneIndex}`);
+
+        let isCorrect = (selectedOption === block.correctIndex);
+
+        // Update button UI
+        buttons.forEach((btn, i) => {
+            btn.disabled = true;
+            btn.classList.remove('hover:bg-indigo-600', 'bg-indigo-900/40');
+            if (i === block.correctIndex) {
+                btn.classList.add('bg-green-600', 'border-green-400'); 
+            } else if (i === selectedOption) {
+                btn.classList.add('bg-red-600', 'border-red-400'); 
+            } else {
+                btn.classList.add('opacity-40'); 
+            }
+        });
+
+        // Show Explanation
+        explanationBox.classList.remove('hidden');
+        if(animateOutcomes) explanationBox.classList.add('fade-in');
+
+        // --- DYNAMIC BRANCHING LOGIC ---
+        // Render success/failure scenes if they exist in the JSON
+        outcomeContainer.innerHTML = ''; // Clear just in case
+        let outcomeScenes = isCorrect ? block.success_scene : block.failure_scene;
+        let bubbleClass = isCorrect ? 'bubble-success' : 'bubble-failure';
+
+        if (outcomeScenes && Array.isArray(outcomeScenes)) {
+            let outcomeHTML = "";
+            outcomeScenes.forEach(scene => {
+                outcomeHTML += generateDialogueHTML(scene, animateOutcomes ? 'fade-in' : '', bubbleClass);
+            });
+            outcomeContainer.innerHTML = outcomeHTML;
+        }
+        
+        renderMath();
+    }
+
+    function nextScene() {
+        const episode = episodes.find(ep => ep.id === activeEpisodeId);
+        if (currentIndex < episode.content.length - 1) {
+            currentIndex++;
+            localStorage.setItem(`tmkoc_prog_${activeEpisodeId}`, currentIndex);
+            renderBlock(episode.content[currentIndex], currentIndex, true);
+            scrollToBottom();
+            updateButtonState(episode);
+            updateProgressUI(episode);
+        } else {
+            exitPlayer();
+        }
+    }
+
+    function updateProgressUI(episode) {
+        const percent = Math.round(((currentIndex + 1) / episode.content.length) * 100);
+        document.getElementById('episode-progress').innerText = `Progress: ${percent}%`;
+    }
+
+    function updateButtonState(episode) {
+        const nextBtn = document.getElementById('next-btn');
+        if (currentIndex >= episode.content.length - 1) {
+            nextBtn.innerText = "Finish Episode 🏁";
+            nextBtn.classList.replace('from-blue-500', 'from-green-500');
+            nextBtn.classList.replace('to-purple-600', 'to-emerald-600');
+        } else {
+            nextBtn.innerText = "Next ⏭️";
+            nextBtn.classList.replace('from-green-500', 'from-blue-500');
+            nextBtn.classList.replace('to-emerald-600', 'to-purple-600');
+            if(!nextBtn.disabled) nextBtn.innerText = "Next ⏭️";
+        }
+    }
+
+    function resetProgress() {
+        if(confirm("Restart this episode from the beginning? All your answers will be cleared.")) {
+            localStorage.setItem(`tmkoc_prog_${activeEpisodeId}`, 0);
+            localStorage.removeItem(`tmkoc_ans_${activeEpisodeId}`); // Clear saved answers
+            playEpisode(activeEpisodeId); 
+        }
+    }
+
+    function scrollToBottom() {
+        const mainContainer = document.getElementById('main-container');
+        setTimeout(() => mainContainer.scrollTo({ top: mainContainer.scrollHeight, behavior: 'smooth' }), 100);
+    }
+
+    window.onload = init;
+</script>
+</body>
+</html>
